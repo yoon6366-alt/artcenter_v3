@@ -1,29 +1,68 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import UpcycleHeader from '../../components/upcycle/Header'
 import Breadcrumb from '../../components/common/Breadcrumb'
 import { educationData, residenceOptions, periodOptions } from '../../data/educationData'
+
+const DRAFT_KEY_PREFIX = 'applyDraft_'
+
+const defaultForm = {
+  name: '',
+  gender: '',
+  birthdate: '',
+  phone: '',
+  residence: '',
+  email: '',
+  period: '',
+  parking: '',
+  terms: false,
+  privacy: false,
+}
+
+const isFormEmpty = (data) =>
+  Object.keys(defaultForm).every((key) => data[key] === defaultForm[key])
 
 // 수강 신청 폼 페이지
 export default function UpcycleApply() {
   const { id } = useParams()
   const navigate = useNavigate()
   const education = educationData[id]
+  const draftKey = `${DRAFT_KEY_PREFIX}${id}`
 
-  const [formData, setFormData] = useState({
-    name: '',
-    gender: '',
-    birthdate: '',
-    phone: '',
-    residence: '',
-    email: '',
-    period: '',
-    parking: '',
-    terms: false,
-    privacy: false,
-  })
-
+  const [formData, setFormData] = useState(defaultForm)
   const [errors, setErrors] = useState({})
+  const [hasDraft, setHasDraft] = useState(false)
+  const [draftSaved, setDraftSaved] = useState(false)
+
+  // 저장된 임시 저장 불러오기 (교육 ID별)
+  useEffect(() => {
+    const saved = localStorage.getItem(draftKey)
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved)
+        setFormData(parsed)
+        setHasDraft(true)
+      } catch {
+        localStorage.removeItem(draftKey)
+      }
+    }
+  }, [draftKey])
+
+  // 폼 데이터 변경 시 자동 임시 저장 (기본값과 다를 때만)
+  useEffect(() => {
+    if (!isFormEmpty(formData)) {
+      localStorage.setItem(draftKey, JSON.stringify(formData))
+      setDraftSaved(true)
+      const timer = setTimeout(() => setDraftSaved(false), 2000)
+      return () => clearTimeout(timer)
+    }
+  }, [formData, draftKey])
+
+  const clearDraft = () => {
+    localStorage.removeItem(draftKey)
+    setFormData(defaultForm)
+    setHasDraft(false)
+  }
 
   if (!education) {
     return (
@@ -110,6 +149,9 @@ export default function UpcycleApply() {
     }
     localStorage.setItem('applicationData', JSON.stringify(applicationData))
 
+    // 임시 저장 삭제
+    localStorage.removeItem(draftKey)
+
     // 완료 페이지로 이동
     navigate('/upcycle/complete')
   }
@@ -122,8 +164,37 @@ export default function UpcycleApply() {
         <Breadcrumb items={breadcrumbItems} />
 
         <div className="max-w-2xl mx-auto">
+          {/* 임시 저장 불러오기 배너 */}
+          {hasDraft && (
+            <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-4 flex items-center justify-between">
+              <div className="flex items-center gap-2 text-blue-700">
+                <svg className="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <span className="text-sm font-medium">이전에 작성하던 내용을 이어서 작성하고 있습니다.</span>
+              </div>
+              <button
+                type="button"
+                onClick={clearDraft}
+                className="text-sm text-blue-500 hover:text-blue-700 underline ml-4 flex-shrink-0"
+              >
+                처음부터 작성
+              </button>
+            </div>
+          )}
+
           <div className="card p-8">
-            <h1 className="text-2xl font-bold text-gray-800 mb-2">수강 신청</h1>
+            <div className="flex items-center justify-between mb-2">
+              <h1 className="text-2xl font-bold text-gray-800">수강 신청</h1>
+              {draftSaved && (
+                <span className="text-xs text-gray-400 flex items-center gap-1">
+                  <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                  </svg>
+                  임시 저장됨
+                </span>
+              )}
+            </div>
             <p className="text-gray-600 mb-8">{education.title}</p>
 
             <form onSubmit={handleSubmit} className="space-y-6">
